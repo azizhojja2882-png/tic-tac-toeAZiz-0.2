@@ -1,0 +1,310 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <title>Крестики-нолики — Rainbow Edition</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 20px;
+      transition: background 0.5s;
+    }
+    .container {
+      max-width: 800px;
+      width: 100%;
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+    }
+    h1 { margin-top: 0; text-align: center; }
+    #board {
+      display: grid;
+      grid-template-columns: repeat(3, 100px);
+      grid-template-rows: repeat(3, 100px);
+      gap: 6px;
+      justify-content: center;
+      margin: 20px auto;
+    }
+    .cell {
+      width: 100px;
+      height: 100px;
+      background: #fafafa;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 48px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.15s, background 0.2s;
+    }
+    .cell:hover { background: #eee; }
+    .cell.taken { cursor: default; }
+    .cell.x { color: var(--x-color,#ff5722); }
+    .cell.o { color: var(--o-color,#2196f3); }
+    .highlight { background: #c8e6c9 !important; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    label { font-size: 14px; margin-right: 5px; }
+    input, select, button {
+      padding: 6px 10px;
+      font-size: 14px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+    }
+    button {
+      cursor: pointer;
+      background: #4CAF50;
+      color: white;
+      border: none;
+    }
+    button:hover { background: #43a047; }
+    #status { text-align: center; font-size: 16px; margin-top: 10px; }
+    .scoreboard { text-align: center; margin-top: 15px; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Крестики-нолики</h1>
+    <div class="controls">
+      <div>
+        <label>Режим:</label>
+        <select id="mode">
+          <option value="pve">Против бота</option>
+          <option value="pvp">2 игрока</option>
+        </select>
+      </div>
+      <div>
+        <label>Имя X:</label>
+        <input id="nameX" value="Игрок 1" />
+      </div>
+      <div>
+        <label>Имя O:</label>
+        <input id="nameO" value="Игрок 2" />
+      </div>
+      <div>
+        <label>Сложность:</label>
+        <select id="difficulty">
+          <option value="easy">Лёгкая</option>
+          <option value="medium" selected>Средняя</option>
+          <option value="hard">Сложная</option>
+          <option value="expert">Эксперт</option>
+        </select>
+      </div>
+      <div>
+        <label>Тема:</label>
+        <select id="theme">
+          <option value="default" selected>Стандартная</option>
+          <option value="red">Красная</option>
+          <option value="orange">Оранжевая</option>
+          <option value="yellow">Жёлтая</option>
+          <option value="green">Зелёная</option>
+          <option value="blue">Голубая</option>
+          <option value="indigo">Синяя</option>
+          <option value="violet">Фиолетовая</option>
+        </select>
+      </div>
+      <button id="restartBtn">Новая игра</button>
+    </div>
+
+    <div id="board"></div>
+    <div id="status"></div>
+
+    <div class="scoreboard">
+      <div><span id="scoreXname">Игрок 1</span> (X): <span id="scoreX">0</span></div>
+      <div><span id="scoreOname">Игрок 2</span> (O): <span id="scoreO">0</span></div>
+      <div>Ничьи: <span id="draws">0</span></div>
+    </div>
+  </div>
+
+  <script>
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const restartBtn = document.getElementById('restartBtn');
+    const modeEl = document.getElementById('mode');
+    const difficultyEl = document.getElementById('difficulty');
+    const nameXEl = document.getElementById('nameX');
+    const nameOEl = document.getElementById('nameO');
+    const scoreXEl = document.getElementById('scoreX');
+    const scoreOEl = document.getElementById('scoreO');
+    const scoreXnameEl = document.getElementById('scoreXname');
+    const scoreOnameEl = document.getElementById('scoreOname');
+    const drawsEl = document.getElementById('draws');
+    const themeEl = document.getElementById('theme');
+
+    let board = Array(9).fill("");
+    let cells = [];
+    let turn = "X";
+    let gameOver = false;
+    let scoreX = 0, scoreO = 0, draws = 0;
+    const wins = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+
+    function initBoard(){
+      boardEl.innerHTML="";
+      cells=[];
+      board = Array(9).fill("");
+      gameOver = false;
+      turn="X";
+      for(let i=0;i<9;i++){
+        const div=document.createElement("div");
+        div.className="cell";
+        div.dataset.index=i;
+        div.addEventListener("click",()=>handleMove(i));
+        boardEl.appendChild(div);
+        cells.push(div);
+      }
+      updateStatus();
+    }
+
+    function handleMove(i){
+      if(gameOver) return;
+      if(board[i]!=="") return;
+      makeMove(i, turn);
+      if(gameOver) return;
+      if(modeEl.value==="pve" && turn==="O"){
+        setTimeout(botMove,300);
+      }
+    }
+
+    function makeMove(i,symbol){
+      board[i]=symbol;
+      const cell=cells[i];
+      cell.textContent=symbol;
+      cell.classList.add("taken",symbol.toLowerCase());
+      if(checkWin(symbol)){
+        gameOver=true;
+        highlightWin(symbol);
+        if(symbol==="X"){ scoreX++; statusEl.textContent=`${nameXEl.value} (X) победил! 🎉`; }
+        else { scoreO++; statusEl.textContent=(modeEl.value==="pve"?`Бот (O) победил 🤖`:`${nameOEl.value} (O) победил! 🎉`); }
+        updateScoreboard();
+        return;
+      }
+      if(isDraw()){
+        gameOver=true;
+        statusEl.textContent="Ничья!";
+        draws++; updateScoreboard();
+        return;
+      }
+      turn = (turn==="X")?"O":"X";
+      updateStatus();
+    }
+
+    function botMove(){
+      if(gameOver) return;
+      const diff=difficultyEl.value;
+      let idx=null;
+      if(diff==="easy"){ idx=randomMove(); }
+      else if(diff==="medium"){ idx=findBestMove("O")||findBestMove("X")||randomMove(); }
+      else if(diff==="hard"){ const best=minimax([...board],"O"); idx=best.index; }
+      else { const best=minimax([...board],"O",true); idx=best.index; }
+      if(idx!==null) makeMove(idx,"O");
+    }
+
+    function randomMove(){
+      const free=board.map((v,i)=>v===""?i:null).filter(v=>v!==null);
+      if(free.length===0) return null;
+      return free[Math.floor(Math.random()*free.length)];
+    }
+
+    function findBestMove(player){
+      for(let combo of wins){
+        const vals=combo.map(i=>board[i]);
+        if(vals.filter(v=>v===player).length===2 && vals.includes("")){
+          return combo[vals.indexOf("")];
+        }
+      }
+      return null;
+    }
+
+    function checkWin(sym){
+      return wins.some(combo=>combo.every(i=>board[i]===sym));
+    }
+    function highlightWin(sym){
+      for(let combo of wins){
+        if(combo.every(i=>board[i]===sym)){
+          combo.forEach(i=>cells[i].classList.add("highlight"));
+        }
+      }
+    }
+    function isDraw(){ return board.every(v=>v!==""); }
+
+    function minimax(state,player,expert=false,depth=0){
+      const avail=state.map((v,i)=>v===""?i:null).filter(v=>v!==null);
+      if(winner(state,"X")) return {score:-10+depth*(expert?0.5:0)};
+      if(winner(state,"O")) return {score:10-depth*(expert?0.5:0)};
+      if(avail.length===0) return {score:0};
+      const moves=[];
+      for(let i of avail){
+        const move={};
+        move.index=i;
+        state[i]=player;
+        const res=minimax(state,player==="O"?"X":"O",expert,depth+1);
+        move.score=res.score;
+        state[i]="";
+        moves.push(move);
+      }
+      let best;
+      if(player==="O"){
+        let max=-Infinity;
+        for(let m of moves){ if(m.score>max){max=m.score;best=m;}}
+      }else{
+        let min=Infinity;
+        for(let m of moves){ if(m.score<min){min=m.score;best=m;}}
+      }
+      return best;
+    }
+    function winner(state,sym){
+      return wins.some(c=>c.every(i=>state[i]===sym));
+    }
+
+    function updateScoreboard(){
+      scoreXEl.textContent=scoreX;
+      scoreOEl.textContent=scoreO;
+      drawsEl.textContent=draws;
+      scoreXnameEl.textContent=nameXEl.value;
+      scoreOnameEl.textContent= modeEl.value==="pve" ? "Бот" : nameOEl.value;
+    }
+    function updateStatus(){
+      if(modeEl.value==="pve" && turn==="O"){ statusEl.textContent="Ход бота (O)"; }
+      else{
+        const playerName = (turn==="X")?nameXEl.value:nameOEl.value;
+        statusEl.textContent=`Ход: ${playerName} (${turn})`;
+      }
+    }
+
+    function applyTheme(){
+      const theme=themeEl.value;
+      let bg="#f0f0f0", x="#ff5722", o="#2196f3";
+      if(theme==="red"){ bg="linear-gradient(135deg,#ffebee,#ffcdd2)"; x="#d32f2f"; o="#b71c1c"; }
+      if(theme==="orange"){ bg="linear-gradient(135deg,#fff3e0,#ffe0b2)"; x="#ef6c00"; o="#e65100"; }
+      if(theme==="yellow"){ bg="linear-gradient(135deg,#fffde7,#fff59d)"; x="#f9a825"; o="#f57f17"; }
+      if(theme==="green"){ bg="linear-gradient(135deg,#e8f5e9,#c8e6c9)"; x="#2e7d32"; o="#1b5e20"; }
+      if(theme==="blue"){ bg="linear-gradient(135deg,#e3f2fd,#bbdefb)"; x="#1565c0"; o="#0d47a1"; }
+      if(theme==="indigo"){ bg="linear-gradient(135deg,#e8eaf6,#c5cae9)"; x="#303f9f"; o="#1a237e"; }
+      if(theme==="violet"){ bg="linear-gradient(135deg,#f3e5f5,#e1bee7)"; x="#8e24aa"; o="#6a1b9a"; }
+      document.body.style.background=bg;
+      document.documentElement.style.setProperty("--x-color",x);
+      document.documentElement.style.setProperty("--o-color",o);
+    }
+
+    restartBtn.addEventListener("click",initBoard);
+    modeEl.addEventListener("change",()=>{initBoard(); updateScoreboard();});
+    nameXEl.addEventListener("input",updateScoreboard);
+    nameOEl.addEventListener("input",updateScoreboard);
+    themeEl.addEventListener("change",applyTheme);
+
+    initBoard();
+    updateScoreboard();
+    applyTheme();
+  </script>
+</body>
+</html>
